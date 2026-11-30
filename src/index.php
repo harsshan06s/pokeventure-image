@@ -87,9 +87,18 @@ function openPokemonImage($imagine, $sideDir, $pokemonName, $formeName, $shiny =
     return $imagine->open('./img/missingno.png');
 }
 
+function fitPokemonImage($pokemon, $maxWidth, $maxHeight) {
+    $size = $pokemon->getSize();
+    if ($size->getWidth() > $maxWidth || $size->getHeight() > $maxHeight) {
+        return $pokemon->thumbnail(new Box($maxWidth, $maxHeight));
+    }
+    return $pokemon;
+}
+
 $enemy_pokemon = !empty($data->p2->substitute)
     ? $imagine->open('./img/front/substitute.gif')
     : openPokemonImage($imagine, 'front', $data->p2->pokemon, $data->p2->forme, $data->p2->shiny);
+$enemy_pokemon = fitPokemonImage($enemy_pokemon, 270, 144);
 $enemy_pokemon_size = $enemy_pokemon->getSize();
 
 
@@ -111,6 +120,7 @@ if ($player_flip_backsprite && !empty($data->p1->substitute)) {
 if ($player_flip_backsprite) {
     $player_pokemon->flipHorizontally();
 }
+$player_pokemon = fitPokemonImage($player_pokemon, 274, $canvasHeight - 33);
 $player_pokemon_size = $player_pokemon->getSize();
 
 $male = $imagine->open('./img/male.png');
