@@ -61,7 +61,80 @@ $canvasHeight = 288;
 $image = $imagine->create(new Box($canvasWidth, $canvasHeight));
 $bg = $imagine->open('./img/bgs/' . $data->location . '.jpeg');
 
-function openPokemonImage($imagine, $sideDir, $pokemonName, $formeName, $shiny = false) {
+function resolveShowdownSprite($pokemonName, $formeName, $sideDir, $shiny) {
+    $pokemon = preg_replace('/[^a-z0-9-]/', '', normalizeName($pokemonName));
+    $forme = preg_replace('/[^a-z0-9-]/', '', normalizeName($formeName));
+    $name = trim($pokemon . ($forme !== '' ? '-' . ltrim($forme, '-') : ''), '-');
+    if ($name === '') return null;
+
+    $spriteSide = strpos($sideDir, 'back') === 0 ? 'back' : '';
+    $shinySuffix = $shiny ? '-shiny' : '';
+    $urls = [
+        'https://play.pokemonshowdown.com/sprites/ani' . ($spriteSide !== '' ? '-back' : '') . $shinySuffix . '/' . $name . '.gif',
+        'https://play.pokemonshowdown.com/sprites/gen5' . ($spriteSide !== '' ? '-back' : '') . $shinySuffix . '/' . $name . '.png'
+    ];
+
+    $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pokeventure-showdown-cache';
+    if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0755, true) && !is_dir($cacheDir)) {
+        error_log('showdown-sprite: unable to create cache directory');
+        return null;
+    }
+
+    foreach ($urls as $url) {
+        $extension = substr($url, -4) === '.gif' ? '.gif' : '.png';
+        $cachePath = $cacheDir . DIRECTORY_SEPARATOR . hash('sha256', $url) . $extension;
+        if (is_file($cachePath) && filesize($cachePath) > 0) {
+            return $cachePath;
+        }
+
+        unset($http_response_header);
+        $context = stream_context_create([
+            'http' => [
+                'timeout' => 3,
+                'follow_location' => 0,
+                'user_agent' => 'Pokeventure Image Renderer'
+            ]
+        ]);
+        $spriteData = @file_get_contents($url, false, $context);
+        if ($spriteData === false || $spriteData === '') {
+            $statusCode = 0;
+            if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $matches)) {
+                $statusCode = (int)$matches[1];
+            }
+            if ($statusCode !== 404) {
+                error_log('showdown-sprite: failed to fetch ' . $url . ($statusCode ? ' (HTTP ' . $statusCode . ')' : ''));
+            }
+            continue;
+        }
+
+        $tempPath = tempnam($cacheDir, 'sprite-');
+        if ($tempPath === false) {
+            error_log('showdown-sprite: unable to create cache file');
+            return null;
+        }
+        if (@file_put_contents($tempPath, $spriteData, LOCK_EX) === false || !@rename($tempPath, $cachePath)) {
+            @unlink($tempPath);
+            error_log('showdown-sprite: unable to write cache file');
+            return null;
+        }
+        return $cachePath;
+    }
+
+    return null;
+}
+
+function openPokemonImage($imagine, $sideDir, $pokemonName, $formeName, $shiny = false, $preferShowdown = false) {
+    if ($preferShowdown) {
+        $showdownPath = resolveShowdownSprite($pokemonName, $formeName, $sideDir, $shiny);
+        if ($showdownPath !== null) {
+            try {
+                return $imagine->open($showdownPath);
+            } catch (Exception $e) {
+                error_log('showdown-sprite: unable to open cached sprite: ' . $e->getMessage());
+            }
+        }
+    }
+
     $baseDir = './img/' . $sideDir . ($shiny ? '-shiny' : '') . '/';
     $p = normalizeName($pokemonName);
     $f = normalizeName($formeName);
@@ -97,7 +170,7 @@ function fitPokemonImage($pokemon, $maxWidth, $maxHeight) {
 
 $enemy_pokemon = !empty($data->p2->substitute)
     ? $imagine->open('./img/front/substitute.gif')
-    : openPokemonImage($imagine, 'front', $data->p2->pokemon, $data->p2->forme, $data->p2->shiny);
+    : openPokemonImage($imagine, 'front', $data->p2->pokemon, $data->p2->forme, $data->p2->shiny, !empty($data->p2->preferShowdown));
 $enemy_pokemon = fitPokemonImage($enemy_pokemon, 270, 144);
 $enemy_pokemon_size = $enemy_pokemon->getSize();
 
@@ -111,7 +184,8 @@ $player_pokemon = !empty($data->p1->substitute)
         $player_flip_backsprite ? 'front' : 'back',
         $data->p1->pokemon,
         $data->p1->forme,
-        $data->p1->shiny
+        $data->p1->shiny,
+        !empty($data->p1->preferShowdown)
     );
 
 if ($player_flip_backsprite && !empty($data->p1->substitute)) {
