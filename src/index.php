@@ -70,8 +70,7 @@ function resolveShowdownSprite($pokemonName, $formeName, $sideDir, $shiny) {
     $spriteSide = strpos($sideDir, 'back') === 0 ? 'back' : '';
     $shinySuffix = $shiny ? '-shiny' : '';
     $urls = [
-        'https://play.pokemonshowdown.com/sprites/ani' . ($spriteSide !== '' ? '-back' : '') . $shinySuffix . '/' . $name . '.gif',
-        'https://play.pokemonshowdown.com/sprites/gen5' . ($spriteSide !== '' ? '-back' : '') . $shinySuffix . '/' . $name . '.png'
+        'https://play.pokemonshowdown.com/sprites/ani' . ($spriteSide !== '' ? '-back' : '') . $shinySuffix . '/' . $name . '.gif'
     ];
 
     $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pokeventure-showdown-cache';
